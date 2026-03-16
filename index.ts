@@ -414,43 +414,27 @@ const gigabrainPlugin = {
         });
         if (!recall?.injection) return;
 
-        const existing = Array.isArray(event?.messages) ? event.messages : [];
-        const systemMessages = [];
+        // Build combined injection for appendSystemContext (fixes #41).
+        // OpenClaw's hook merger only recognizes systemPrompt, prependContext,
+        // prependSystemContext, and appendSystemContext. Returning a modified
+        // messages array is silently dropped.
+        const parts = [];
         if (sessionPrelude) {
-          systemMessages.push({
-            role: 'system',
-            content: sessionPrelude,
-          });
-        }
-        systemMessages.push({
-          role: 'system',
-          content: recall.injection,
-        });
-        const lastUserIdx = (() => {
-          for (let i = existing.length - 1; i >= 0; i -= 1) {
-            if (String(existing[i]?.role || '').toLowerCase() === 'user') return i;
-          }
-          return -1;
-        })();
-        const injected = lastUserIdx >= 0
-          ? [
-            ...existing.slice(0, lastUserIdx),
-            ...systemMessages,
-            ...existing.slice(lastUserIdx),
-          ]
-          : [...systemMessages, ...existing];
-        if (sessionKey && sessionPrelude) {
-          briefedSessions.add(sessionKey);
-          if (briefedSessions.size > 2048) {
-            const items = Array.from(briefedSessions.values()).slice(-512);
-            briefedSessions.clear();
-            for (const item of items) briefedSessions.add(item);
+          parts.push(sessionPrelude);
+          if (sessionKey) {
+            briefedSessions.add(sessionKey);
+            if (briefedSessions.size > 2048) {
+              const items = Array.from(briefedSessions.values()).slice(-512);
+              briefedSessions.clear();
+              for (const item of items) briefedSessions.add(item);
+            }
           }
         }
-        logger.info?.(`[gigabrain] recall injected ${recall.injection.length} chars`);
+        parts.push(recall.injection);
+        const combined = parts.join('\n\n');
+        logger.info?.(`[gigabrain] recall injected ${combined.length} chars via appendSystemContext`);
         return {
-          ...event,
-          messages: injected,
+          appendSystemContext: combined,
         };
       } catch (err) {
         logger.warn?.(`[gigabrain] recall hook error: ${err instanceof Error ? err.message : String(err)}`);
