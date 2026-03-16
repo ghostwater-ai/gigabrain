@@ -372,14 +372,16 @@ const gigabrainPlugin = {
       }
     }
 
-    api.on('before_agent_start', async (event: any) => {
+    api.on('before_agent_start', async (event: any, ctx: any) => {
       try {
+        // Enrich event with agent identity from OpenClaw's ctx parameter (fixes #40)
+        const enrichedEvent = { ...event, agentId: ctx?.agentId ?? event?.agentId, sessionKey: ctx?.sessionKey ?? event?.sessionKey };
         const baseQuery = extractUserQuery(event);
         const messages = Array.isArray(event?.messages) ? event.messages : [];
         const query = enrichQueryWithEntityContext(baseQuery, messages);
         if (shouldSkipRecall(query)) return;
-        const scope = resolveScopeForEvent(event);
-        const sessionKey = resolveSessionKey(event);
+        const scope = resolveScopeForEvent(enrichedEvent);
+        const sessionKey = resolveSessionKey(enrichedEvent);
         const { recall, sessionPrelude } = withDb(dbPath, config, (db) => {
           const orchestrated = orchestrateRecall({
             db,
@@ -456,10 +458,12 @@ const gigabrainPlugin = {
       }
     });
 
-    api.on('agent_end', async (event: any) => {
+    api.on('agent_end', async (event: any, ctx: any) => {
       if (config.capture.enabled === false) return;
       try {
-        const payload = extractCapturePayload(event);
+        // Enrich event with agent identity from OpenClaw's ctx parameter (fixes #40)
+        const enrichedEvent = { ...event, agentId: ctx?.agentId ?? event?.agentId, sessionKey: ctx?.sessionKey ?? event?.sessionKey };
+        const payload = extractCapturePayload(enrichedEvent);
         const result = withDb(dbPath, config, (db) => captureFromEvent({
           db,
           config,
