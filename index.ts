@@ -412,7 +412,13 @@ const gigabrainPlugin = {
             sessionPrelude: synthesis?.content ? buildSessionPreludeInjection(synthesis.content) : '',
           };
         });
-        if (!recall?.injection) return;
+        // Always inject even with empty recall — the renderInjection function
+        // now returns at minimum the capture instructions block (fixes #42)
+        if (!recall?.injection) {
+          logger.info?.(`[gigabrain] recall empty for scope=${scope}, injecting instructions-only block`);
+        }
+        const effectiveInjection = recall?.injection || '';
+        if (!effectiveInjection && !sessionPrelude) return;
 
         // Build combined injection for appendSystemContext (fixes #41).
         // OpenClaw's hook merger only recognizes systemPrompt, prependContext,
@@ -430,7 +436,7 @@ const gigabrainPlugin = {
             }
           }
         }
-        parts.push(recall.injection);
+        if (effectiveInjection) parts.push(effectiveInjection);
         const combined = parts.join('\n\n');
         logger.info?.(`[gigabrain] recall injected ${combined.length} chars via appendSystemContext`);
         return {
